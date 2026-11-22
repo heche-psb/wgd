@@ -18,7 +18,7 @@ from scipy import interpolate,signal
 from joblib import Parallel, delayed
 from tqdm import trange
 from wgd.utils import formatv2
-
+plt.rcParams['figure.max_open_warning'] = 0
 _labels = {"dS" : "$K_\mathrm{S}$","dN" : "$K_\mathrm{A}$", "dN/dS": "$\omega$"}
 
 def apply_filters(df, filters):
@@ -366,6 +366,20 @@ def addelmm(ax,df,max_EM_iterations=200,num_EM_initializations=200,peak_threshol
     modelist, bic_list = [k for k,v in model_bic],[v for k,v in model_bic]
     best_model_id = modelist[np.argmin(bic_list)]
     logging.info("The best fitted model via BIC is {}".format(best_model_id))
+    def getbestmodelexcludenanmode(model_bic,bic_dict,all_models_fitted_parameters):
+        excluded_model_id = []
+        for model_id,values in all_models_fitted_parameters.items():
+            final_means, final_stdevs, final_lambd, final_weights = values
+            lognormal_peaks = {i:round(np.exp(final_means[i] - pow(final_stdevs[i], 2)), 2) for i in range(len(final_stdevs))}
+            logging.info(f"{model_id} has mode: {lognormal_peaks}")
+            if any([np.isnan(i) for i in lognormal_peaks.values()]):
+                excluded_model_id += [model_id]
+        good_model_bic = [(k,v) for k,v in bic_dict.items() if k not in excluded_model_id]
+        good_modelist,good_bic_list = [k for k,v in good_model_bic],[v for k,v in good_model_bic]
+        best_model_id = good_modelist[np.argmin(good_bic_list)]
+        return best_model_id
+    best_model_id = getbestmodelexcludenanmode(model_bic,bic_dict,all_models_fitted_parameters)
+    logging.info("The best fitted model excluding nan components via BIC is {}".format(best_model_id))
     bic_info(modelist, bic_list)
     model_bic_ordered = [(k,v) for k,v in sorted(bic_dict.items(), key=lambda y:y[0])]
     model_ordered, bic_ordered = [k for k,v in model_bic_ordered],[v for k,v in model_bic_ordered]
